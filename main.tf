@@ -7,26 +7,6 @@ locals {
 
   agent_subject = "system:serviceaccount:zoorik-agent:zoorik-agent"
 
-  node_removal_actions = [
-    "Microsoft.ContainerService/managedClusters/read",
-    "Microsoft.ContainerService/managedClusters/agentPools/read",
-    "Microsoft.ContainerService/managedClusters/agentPools/machines/read",
-    "Microsoft.ContainerService/managedClusters/agentPools/deleteMachines/action",
-    "Microsoft.Authorization/permissions/read",
-    "Microsoft.ContainerService/managedClusters/agentPools/write",
-  ]
-
-  role_name = var.lower_minimums ? "Zoorik Node Removal v2" : "Zoorik Node Removal v1"
-  role_description = var.lower_minimums ? join("", [
-    "Lets the zoorik-agent of one AKS cluster read its agent pools, delete specific machines it has already ",
-    "drained, and lower an agent pool's minimum count. agentPools/write is the narrowest action for that and also ",
-    "allows creating or changing agent pools; the agent never creates a pool or a machine and never raises a count, ",
-    "minimum or maximum.",
-    ]) : join("", [
-    "Lets the zoorik-agent of one AKS cluster read its agent pools and delete specific machines it has already ",
-    "drained. Grants no create or scale-up.",
-  ])
-
   role_definition_id = var.role_definition_id != null ? var.role_definition_id : one(azurerm_role_definition.node_removal[*].role_definition_id)
 }
 
@@ -49,13 +29,19 @@ resource "azurerm_federated_identity_credential" "agent" {
 
 resource "azurerm_role_definition" "node_removal" {
   count             = var.role_definition_id == null ? 1 : 0
-  name              = local.role_name
+  name              = "Zoorik Node Manager v1"
   scope             = local.subscription_scope
-  description       = local.role_description
+  description       = "Lets the zoorik-agent of one AKS cluster read its agent pools and delete specific machines it has already drained. It cannot create, change or resize a pool."
   assignable_scopes = coalescelist(var.role_assignable_scopes, [local.subscription_scope])
 
   permissions {
-    actions = slice(local.node_removal_actions, 0, var.lower_minimums ? 6 : 5)
+    actions = [
+      "Microsoft.ContainerService/managedClusters/read",
+      "Microsoft.ContainerService/managedClusters/agentPools/read",
+      "Microsoft.ContainerService/managedClusters/agentPools/machines/read",
+      "Microsoft.ContainerService/managedClusters/agentPools/deleteMachines/action",
+      "Microsoft.Authorization/permissions/read",
+    ]
   }
 }
 

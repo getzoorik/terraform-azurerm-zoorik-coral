@@ -6,11 +6,13 @@
 
 The Azure permissions the Coral agent needs on one AKS cluster. It creates the same identity, credential, role and assignment that `zoorikctl connect` creates, with the same names and tag, so zoorikctl sees them as already done.
 
+With this module and the coral-agent chart, Coral sizes pods and runs no machines. It runs the machines only after `zoorikctl connect`, which needs your Azure sign-in once.
+
 ## What it creates
 
 - The user-assigned managed identity `zoorik-agent-<cluster>`, in the cluster's resource group and location, tagged `zoorik-cluster=<cluster id>`.
 - The federated credential `zoorik-agent` on that identity. It uses the cluster's OIDC issuer, the subject `system:serviceaccount:zoorik-agent:zoorik-agent` and the audience `api://AzureADTokenExchange`.
-- The custom role `Zoorik Node Removal v2`, defined at the subscription. It can read the cluster, its agent pools and their machines, delete named machines, and read its own permissions. It also has `agentPools/write`, which the agent uses to lower a pool's minimum count. With `lower_minimums = false`, the role is `Zoorik Node Removal v1` and has no `agentPools/write`.
+- The custom role `Zoorik Node Manager v1`, defined at the subscription. It can read the cluster, its agent pools and their machines, delete named machines, and read its own permissions.
 - One assignment of that role to the identity, scoped to this cluster only.
 
 ## Before you apply
@@ -26,8 +28,7 @@ The Azure permissions the Coral agent needs on one AKS cluster. It creates the s
 | `cluster_id` | string | | The AKS cluster's resource id. |
 | `location` | string | | The AKS cluster's location. |
 | `oidc_issuer_url` | string | | The AKS cluster's OIDC issuer URL. |
-| `lower_minimums` | bool | `true` | Lets the agent lower an agent pool's minimum count. |
-| `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Removal` role to use instead of creating one. |
+| `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to use instead of creating one. |
 | `role_assignable_scopes` | list(string) | `[]` | Where the created role may be assigned. Empty means this subscription only. |
 
 ## Outputs
@@ -50,19 +51,28 @@ The namespace and the service account are both fixed at `zoorik-agent`, because 
 
 ## Your own node pool code
 
-The agent lowers an autoscaled pool's `min_count` and records the old value in the pool tags `coral.zoorik.com_original-min` and `coral.zoorik.com_lowered-min`. Disconnect puts the minimum back. If Terraform manages those pools, ignore these changes, or each apply undoes them:
+After `zoorikctl connect`, your cluster and its pools change in four ways:
+
+- Connect switches the cluster autoscaler off on each autoscaled pool.
+- Connect moves each system pool to a cheaper machine size when Azure sells one that fits.
+- Connect turns node auto provisioning on, without its built-in pools.
+- Coral then empties the pools onto its NodePool `zoorik`, one machine at a time, and each machine it removes lowers its pool's count. The system pool keeps one machine.
+
+If Terraform manages them, ignore these changes, or each apply tries to undo them:
 
 ```hcl
 lifecycle {
   ignore_changes = [
+    node_count,
+    auto_scaling_enabled,
     min_count,
-    tags["coral.zoorik.com_original-min"],
-    tags["coral.zoorik.com_lowered-min"],
+    max_count,
+    vm_size,
   ]
 }
 ```
 
-On the cluster's default pool, the same fields sit under `default_node_pool[0]`.
+That block is for `azurerm_kubernetes_cluster_node_pool`. On `azurerm_kubernetes_cluster`, the same fields sit under `default_node_pool[0]`, and you also ignore `node_provisioning_profile`.
 
 ---
 

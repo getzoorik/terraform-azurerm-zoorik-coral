@@ -4,6 +4,6 @@ output "client_id" {
 }
 
 output "role_definition_id" {
-  description = "GUID of the \"Zoorik Node Removal\" role, to pass as role_definition_id for the tenant's other clusters."
+  description = "GUID of the \"Zoorik Node Manager v1\" role, to pass as role_definition_id for the tenant's other clusters."
   value       = local.role_definition_id
 }
