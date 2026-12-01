@@ -13,14 +13,8 @@ variable "oidc_issuer_url" {
   type        = string
 }
 
-variable "lower_minimums" {
-  description = "Let the agent lower an agent pool's minimum count when that minimum alone keeps a node it has emptied. Off gives the role that only deletes drained machines."
-  type        = bool
-  default     = true
-}
-
 variable "role_definition_id" {
-  description = "GUID of a \"Zoorik Node Removal\" role already defined in this tenant, for example the role_definition_id output of this module for another cluster. Role names are unique in a tenant, so only one cluster's module creates the role."
+  description = "GUID of a \"Zoorik Node Manager v1\" role already defined in this tenant, for example the role_definition_id output of this module for another cluster. Role names are unique in a tenant, so only one cluster's module creates the role."
   type        = string
   default     = null
 }
