@@ -69,7 +69,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 | `guard_registry` | string | `null` | The registry Guard pushes patched images to, `<name>.azurecr.io[/path]`. One of `app_registries`. |
 | `app_registries` | map(string) | `{}` | The registries the apps pull from, each login server to its resource id. |
 | `chart_install` | bool | `true` | Installs the chart. `false` when the AKS app installs it. |
-| `chart_version` | string | `20261219.82029.0` | The coral-agent chart version. |
+| `chart_version` | string | `20261219.181350.0` | The coral-agent chart version. |
 | `control_plane_url` | string | `https://app.zoorik.com` | The control plane origin the console names. |
 | `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to assign instead of defining one. |
 | `offer_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Machine Offer Reader v2` role to assign instead of defining one. |
@@ -87,7 +87,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 ## The chart version
 
-`chart_version` defaults to `20261219.82029.0`, the first coral-agent chart that carries Guard. The values the module sets, `installedBy`, `guard.enabled` and `serviceAccount.azureClientId`, need that version or a later one.
+`chart_version` defaults to `20261219.181350.0`, the coral-agent chart whose Guard runs the patched helper images. The values the module sets, `installedBy`, `guard.enabled` and `serviceAccount.azureClientId`, need that version or a later one.
 
 ## The connect token
 
