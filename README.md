@@ -93,7 +93,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 A token works once, within an hour of being issued. The module hands it to the chart through Helm's write-only `set_wo`, so neither the plan nor the state holds it. Declare the variable you pass it from as `ephemeral = true`, as `examples/basic` does.
 
-The module sends the token only when `connect_token_revision` rises, so later applies upgrade the chart with the values Helm keeps in its release, the token among them. Keep passing the same token to them. To connect again with a new one, pass it and raise `connect_token_revision` by one.
+The release gets the token only when `connect_token_revision` rises, and the chart needs it on every change. So any later change to the release, such as a new `chart_version`, needs `connect_token_revision` raised by one with a token passed: the same token works, as the agent keeps its own credential after the first connect, and a new one connects the cluster again.
 
 ## With the AKS app
 
