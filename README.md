@@ -4,75 +4,136 @@
 
 # terraform-azurerm-zoorik-coral
 
-The Azure permissions the Coral agent needs on one AKS cluster. It creates the same identity, credential, role and assignment that `zoorikctl connect` creates, with the same names and tag, so zoorikctl sees them as already done.
+Installs Coral, with Guard, on one AKS cluster in one `terraform apply`. The module makes the agent's Azure identity and gives it every right `zoorikctl cluster connect` gives it, with the same names, then installs the coral-agent chart.
 
-With this module and the coral-agent chart, Coral sizes pods and runs no machines. It runs the machines only after `zoorikctl connect`, which needs your Azure sign-in once.
+```hcl
+module "zoorik_coral" {
+  source  = "getzoorik/zoorik-coral/azurerm"
+  version = "~> 0.3"
 
-## What it creates
+  cluster_id     = azurerm_kubernetes_cluster.shop.id
+  connect_token  = var.connect_token
+  guard_registry = "shopacr.azurecr.io"
+  app_registries = {
+    "shopacr.azurecr.io" = azurerm_container_registry.shop.id
+    "baseacr.azurecr.io" = data.azurerm_container_registry.base.id
+  }
+}
+```
 
-- The user-assigned managed identity `zoorik-agent-<cluster>`, in the cluster's resource group and location, tagged `zoorik-cluster=<cluster id>`.
-- The federated credential `zoorik-agent` on that identity. It uses the cluster's OIDC issuer, the subject `system:serviceaccount:zoorik-agent:zoorik-agent` and the audience `api://AzureADTokenExchange`.
-- The custom role `Zoorik Node Manager v1`, defined at the subscription. It can read the cluster, its agent pools and their machines, delete named machines, and read its own permissions.
-- One assignment of that role to the identity, scoped to this cluster only.
+That call plans the identity, the node-removal roles, read on its own cluster, AcrPull on baseacr, AcrPush on shopacr, and the chart. Pick shopacr in Coral's console after the apply, and Patch turns on once the agent may push there. `examples/basic` also configures the two providers.
+
+## What it makes
+
+1. The user-assigned managed identity `zoorik-agent-<cluster>`, in the cluster's resource group and location, tagged `zoorik-cluster=<cluster id>` and `zoorik-created-by=terraform`.
+2. The federated credential `zoorik-agent` on that identity. It trusts only the subject `system:serviceaccount:zoorik-agent:zoorik-agent`, through the cluster's OIDC issuer, for the audience `api://AzureADTokenExchange`.
+3. The custom role `Zoorik Node Manager v1`, defined at the subscription and assigned on this cluster only. It reads the cluster, its agent pools and their machines, deletes named machines, and reads its own permissions.
+4. The custom role `Zoorik Machine Offer Reader v2`, defined and assigned at the subscription. It reads the machine sizes on offer, the compute quotas and their use and spot placement scores, and asks Azure Policy whether a size is allowed. It changes nothing.
+5. With Guard on:
+   - the custom role `Zoorik Cluster Reader v1`, defined at the subscription with the single action `Microsoft.ContainerService/managedClusters/read`, and assigned on this cluster only;
+   - `AcrPull` on each of `app_registries` but the Guard registry, and `AcrPush` on the Guard registry, each scoped to the registry. The push right spans the registry; Guard writes only under `guard/`, and never deletes an image.
+
+   Each of Guard's assignments is described `Zoorik Guard for <cluster id>`.
+6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled` and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
+
+Every assignment is to the identity as a service principal.
 
 ## Before you apply
 
-- Turn on the cluster's OIDC issuer and workload identity (`oidc_issuer_enabled` and `workload_identity_enabled`).
-- Point the azurerm provider at the cluster's subscription.
-- Custom role names are unique across a tenant, so only one module call creates the role. Every other cluster passes that call's `role_definition_id` output. If those clusters are in other subscriptions, list those subscriptions in the creating call's `role_assignable_scopes`.
+- Terraform 1.11 or later.
+- The cluster's OIDC issuer and workload identity on (`oidc_issuer_enabled` and `workload_identity_enabled`).
+- The azurerm provider pointed at the cluster's subscription, and the helm provider pointed at the cluster, as in `examples/basic`. The module configures neither.
+- Custom role names are unique in a tenant, so only one module call creates the roles. Every other cluster passes that call's `role_definition_id`, `offer_reader_role_definition_id` and `cluster_reader_role_definition_id` outputs. If those clusters are in other subscriptions, list the subscriptions in the creating call's `role_assignable_scopes`.
+
+## What stops the plan
+
+Before any change, the plan stops with the reason when:
+
+- the Guard registry is set with Guard off;
+- the Guard registry is not an Azure container registry;
+- the Guard registry is not one of `app_registries`;
+- the cluster's OIDC issuer is off;
+- `cluster_id`, `app_registries`, `connect_token` or `control_plane_url` is not in its form;
+- the chart is to be installed with no token.
+
+The azurerm provider does not report whether workload identity is on, so the plan cannot check it. Without it the agent cannot sign in to Azure.
 
 ## Inputs
 
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `cluster_id` | string | | The AKS cluster's resource id. |
-| `location` | string | | The AKS cluster's location. |
-| `oidc_issuer_url` | string | | The AKS cluster's OIDC issuer URL. |
-| `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to use instead of creating one. |
-| `role_assignable_scopes` | list(string) | `[]` | Where the created role may be assigned. Empty means this subscription only. |
+| `connect_token` | string | `null` | The connect token from the Connect dialog. Sensitive and ephemeral. Needed when `chart_install` is true. |
+| `connect_token_revision` | number | `1` | Raise it by one with each new `connect_token`. |
+| `guard_enabled` | bool | `true` | Installs Guard and gives the identity its registry rights. |
+| `guard_registry` | string | `null` | The registry Guard pushes patched images to, `<name>.azurecr.io[/path]`. One of `app_registries`. |
+| `app_registries` | map(string) | `{}` | The registries the apps pull from, each login server to its resource id. |
+| `chart_install` | bool | `true` | Installs the chart. `false` when the AKS app installs it. |
+| `chart_version` | string | `20261218.203327.0` | The coral-agent chart version. |
+| `control_plane_url` | string | `https://app.zoorik.com` | The control plane origin the console names. |
+| `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to assign instead of defining one. |
+| `offer_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Machine Offer Reader v2` role to assign instead of defining one. |
+| `cluster_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Cluster Reader v1` role to assign instead of defining one. |
+| `role_assignable_scopes` | list(string) | `[]` | Where the defined roles may be assigned. Empty means this subscription only. |
 
 ## Outputs
 
 | Name | Description |
 |---|---|
 | `client_id` | The client id of the agent's identity. |
-| `role_definition_id` | The GUID of the role, for the tenant's other clusters. |
+| `role_definition_id` | The GUID of `Zoorik Node Manager v1`, for the tenant's other clusters. |
+| `offer_reader_role_definition_id` | The GUID of `Zoorik Machine Offer Reader v2`, for the tenant's other clusters. |
+| `cluster_reader_role_definition_id` | The GUID of `Zoorik Cluster Reader v1`, for the tenant's other clusters. Null with Guard off. |
 
-## Helm values for the coral-agent chart
+## The chart version
 
-```yaml
-clusterResourceId: <cluster_id>
-serviceAccount:
-  annotations:
-    azure.workload.identity/client-id: <client_id>
-```
+`chart_version` defaults to `20261218.203327.0`. The values the module sets, `installedBy`, `guard.enabled` and `serviceAccount.azureClientId`, need a coral-agent chart that carries Guard, and Helm refuses them on that version. Set `chart_version` to a version whose values list them, as `helm show values oci://ghcr.io/getzoorik/charts/coral-agent --version <version>` shows.
 
-The namespace and the service account are both fixed at `zoorik-agent`, because the federated credential is bound to them.
+## The connect token
 
-## Your own node pool code
+A token works once, within an hour of being issued. The module hands it to the chart through Helm's write-only `set_wo`, so neither the plan nor the state holds it. Declare the variable you pass it from as `ephemeral = true`, as `examples/basic` does.
 
-After `zoorikctl connect`, your cluster and its pools change in four ways:
+The release gets the token only when `connect_token_revision` rises, and the chart needs it on every change. So any later change to the release, such as a new `chart_version`, needs `connect_token_revision` raised by one with a token passed: the same token works, as the agent keeps its own credential after the first connect, and a new one connects the cluster again.
 
-- Connect switches the cluster autoscaler off on each autoscaled pool.
-- Connect moves each system pool to a cheaper machine size when Azure sells one that fits.
-- Connect turns node auto provisioning on, without its built-in pools.
-- Coral then empties the pools onto its NodePool `zoorik`, one machine at a time, and each machine it removes lowers its pool's count. The system pool keeps one machine.
+## With the AKS app
 
-If Terraform manages them, ignore these changes, or each apply tries to undo them:
+The module reads the cluster, so the cluster exists first; the AKS app then adds only its extension to it, and the extension installs the chart. Set `chart_install = false`, apply, and pick the identity with the `client_id` output in the app's form. `connect_token` is then not needed.
+
+## Running the machines
+
+Coral sizes pods from the first apply. To run the machines too, run `zoorikctl cluster connect` once, which needs your Azure sign-in. Connect checks the cluster, then:
+
+- switches the cluster autoscaler off on each autoscaled pool;
+- turns node auto provisioning on, without its built-in pools.
+
+Coral then empties the pools onto its NodePool `zoorik`, one machine at a time, and each machine it removes lowers its pool's count. The system pool keeps one machine.
+
+If Terraform manages the cluster, ignore those changes, or each apply undoes them. One line on the cluster for the built-in pools, and one on each pool for its size and autoscaler settings:
 
 ```hcl
-lifecycle {
-  ignore_changes = [
-    node_count,
-    auto_scaling_enabled,
-    min_count,
-    max_count,
-    vm_size,
-  ]
+resource "azurerm_kubernetes_cluster" "shop" {
+  # ...
+
+  lifecycle {
+    ignore_changes = [
+      node_provisioning_profile,
+      default_node_pool[0].node_count, default_node_pool[0].auto_scaling_enabled, default_node_pool[0].min_count, default_node_pool[0].max_count,
+    ]
+  }
+}
+
+resource "azurerm_kubernetes_cluster_node_pool" "apps" {
+  # ...
+
+  lifecycle {
+    ignore_changes = [node_count, auto_scaling_enabled, min_count, max_count]
+  }
 }
 ```
 
-That block is for `azurerm_kubernetes_cluster_node_pool`. On `azurerm_kubernetes_cluster`, the same fields sit under `default_node_pool[0]`, and you also ignore `node_provisioning_profile`.
+## Removing Coral
+
+Run `zoorikctl cluster disconnect --kube-context <context>`, then `terraform destroy`, which needs no `connect_token`. Disconnect tells Zoorik, moves your apps off the machines Coral added, hands back what Coral changed, and uninstalls the chart last. Never destroy first: it deletes the agent's key, so Zoorik is never told and Coral's changes and machines stay behind. Patched images stay in your registry.
 
 ---
 
