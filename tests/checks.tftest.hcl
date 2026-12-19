@@ -33,6 +33,16 @@ run "a_guard_registry_outside_the_app_registries_stops_the_plan" {
   expect_failures = [var.guard_registry]
 }
 
+run "a_guard_registry_with_guard_off_stops_the_plan" {
+  command = plan
+
+  variables {
+    guard_enabled = false
+  }
+
+  expect_failures = [var.guard_registry]
+}
+
 run "an_app_registry_without_its_resource_id_stops_the_plan" {
   command = plan
 
@@ -68,14 +78,14 @@ run "a_cluster_id_that_is_not_an_aks_cluster_stops_the_plan" {
   expect_failures = [var.cluster_id]
 }
 
-run "the_chart_without_a_token_stops_the_plan" {
+run "without_a_token_only_the_chart_install_stops_the_plan" {
   command = plan
 
   variables {
     connect_token = null
   }
 
-  expect_failures = [var.connect_token]
+  expect_failures = [helm_release.agent]
 }
 
 run "a_token_that_is_not_a_connect_token_stops_the_plan" {

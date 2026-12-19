@@ -19,11 +19,6 @@ variable "connect_token" {
     condition     = var.connect_token == null || can(regex("^zoorik_v1_[0-9A-Za-z]{22}_[0-9A-Za-z_-]{43}$", var.connect_token))
     error_message = "connect_token is not a Zoorik connect token: copy it from the Connect dialog in the Zoorik console."
   }
-
-  validation {
-    condition     = var.connect_token != null || !var.chart_install
-    error_message = "connect_token is needed to install the chart: copy one from the Connect dialog in the Zoorik console, or set chart_install = false."
-  }
 }
 
 variable "connect_token_revision" {
@@ -49,6 +44,11 @@ variable "guard_registry" {
   description = "The registry Guard pushes patched images to, <name>.azurecr.io[/path], as you pick it in Coral's console. One of app_registries. The agent's identity gets AcrPush on it."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.guard_registry == null || var.guard_enabled
+    error_message = "guard_registry is set and Guard is off: Guard pushes patched images only with guard_enabled = true, so turn Guard on or leave guard_registry out."
+  }
 
   validation {
     condition     = var.guard_registry == null || can(regex("^[a-z0-9][a-z0-9-]*\\.azurecr\\.io$", split("/", trim(lower(trimspace(var.guard_registry)), "/"))[0]))

@@ -159,7 +159,7 @@ run "guard_reads_its_own_cluster_only" {
   }
 }
 
-run "chart_installs_last_with_guard_values_and_the_token_write_only" {
+run "chart_is_pinned_and_gets_guard_values_with_no_token_in_the_plan" {
   command = plan
 
   assert {
@@ -168,8 +168,9 @@ run "chart_installs_last_with_guard_values_and_the_token_write_only" {
       helm_release.agent[0].name == "coral-agent" &&
       helm_release.agent[0].namespace == "default" &&
       helm_release.agent[0].wait == true &&
-    helm_release.agent[0].timeout == 600)
-    error_message = "The chart is the pinned coral-agent from GHCR, waited on for up to 600 seconds."
+      helm_release.agent[0].timeout == 600 &&
+    helm_release.agent[0].reuse_values == true)
+    error_message = "The chart is the pinned coral-agent from GHCR, waited on for up to 600 seconds, and an upgrade keeps the values Helm holds."
   }
 
   assert {
@@ -199,7 +200,8 @@ run "guard_off_gives_no_registry_right" {
   command = plan
 
   variables {
-    guard_enabled = false
+    guard_enabled  = false
+    guard_registry = null
   }
 
   assert {
@@ -297,7 +299,7 @@ run "roles_are_assignable_where_asked" {
   }
 }
 
-run "a_new_token_is_sent_with_a_new_revision" {
+run "connect_token_revision_is_the_write_only_revision" {
   command = plan
 
   variables {

@@ -49,10 +49,12 @@ Every assignment is to the identity as a service principal.
 
 Before any change, the plan stops with the reason when:
 
+- the Guard registry is set with Guard off;
 - the Guard registry is not an Azure container registry;
 - the Guard registry is not one of `app_registries`;
 - the cluster's OIDC issuer is off;
-- `cluster_id`, `app_registries`, `connect_token` or `control_plane_url` is not in its form, or the chart is to be installed with no token.
+- `cluster_id`, `app_registries`, `connect_token` or `control_plane_url` is not in its form;
+- the chart is to be installed with no token.
 
 The azurerm provider does not report whether workload identity is on, so the plan cannot check it. Without it the agent cannot sign in to Azure.
 
@@ -91,11 +93,11 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 A token works once, within an hour of being issued. The module hands it to the chart through Helm's write-only `set_wo`, so neither the plan nor the state holds it. Declare the variable you pass it from as `ephemeral = true`, as `examples/basic` does.
 
-Later applies can keep passing the same token. To connect again with a new one, pass it and raise `connect_token_revision` by one.
+The module sends the token only when `connect_token_revision` rises, so later applies upgrade the chart with the values Helm keeps in its release, the token among them. Keep passing the same token to them. To connect again with a new one, pass it and raise `connect_token_revision` by one.
 
 ## With the AKS app
 
-The AKS app installs the chart itself and makes only the cluster and its extension. Set `chart_install = false`, apply, and pick the identity with the `client_id` output in the app's form. `connect_token` is then not needed.
+The module reads the cluster, so the cluster exists first; the AKS app then adds only its extension to it, and the extension installs the chart. Set `chart_install = false`, apply, and pick the identity with the `client_id` output in the app's form. `connect_token` is then not needed.
 
 ## Running the machines
 
@@ -131,7 +133,7 @@ resource "azurerm_kubernetes_cluster_node_pool" "apps" {
 
 ## Removing Coral
 
-Run `zoorikctl cluster disconnect --kube-context <context>`, then `terraform destroy`. Disconnect tells Zoorik, moves your apps off the machines Coral added, hands back what Coral changed, and uninstalls the chart last. Never destroy first: it deletes the agent's key, so Zoorik is never told and Coral's changes and machines stay behind. Patched images stay in your registry.
+Run `zoorikctl cluster disconnect --kube-context <context>`, then `terraform destroy`, which needs no `connect_token`. Disconnect tells Zoorik, moves your apps off the machines Coral added, hands back what Coral changed, and uninstalls the chart last. Never destroy first: it deletes the agent's key, so Zoorik is never told and Coral's changes and machines stay behind. Patched images stay in your registry.
 
 ---
 
