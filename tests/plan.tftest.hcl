@@ -127,6 +127,38 @@ run "guard_reads_each_app_registry_and_pushes_to_the_guard_registry" {
   }
 }
 
+run "guard_reads_its_own_cluster_only" {
+  command = plan
+
+  assert {
+    condition = (azurerm_role_definition.cluster_reader[0].name == "Zoorik Cluster Reader v1" &&
+      azurerm_role_definition.cluster_reader[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000001" &&
+      azurerm_role_definition.cluster_reader[0].description == "Lets the zoorik-agent of one AKS cluster read that cluster. It changes nothing." &&
+    azurerm_role_definition.cluster_reader[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000001"]))
+    error_message = "The Cluster Reader role is defined at the subscription and assignable there."
+  }
+
+  assert {
+    condition     = azurerm_role_definition.cluster_reader[0].permissions[0].actions == tolist(["Microsoft.ContainerService/managedClusters/read"])
+    error_message = "The Cluster Reader role allows reading the managed cluster and nothing else."
+  }
+
+  assert {
+    condition = (length(azurerm_role_assignment.cluster_reader) == 1 &&
+      azurerm_role_assignment.cluster_reader[0].scope == var.cluster_id &&
+      azurerm_role_assignment.cluster_reader[0].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/77777777-7777-7777-7777-777777777777" &&
+      azurerm_role_assignment.cluster_reader[0].principal_id == "22222222-2222-2222-2222-222222222222" &&
+      azurerm_role_assignment.cluster_reader[0].principal_type == "ServicePrincipal" &&
+    azurerm_role_assignment.cluster_reader[0].description == "Zoorik Guard for /subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/shop-rg/providers/Microsoft.ContainerService/managedClusters/shop")
+    error_message = "Cluster Reader is assigned to the identity on this cluster only, as a service principal, described Zoorik Guard for <cluster id>."
+  }
+
+  assert {
+    condition     = output.cluster_reader_role_definition_id == "77777777-7777-7777-7777-777777777777"
+    error_message = "cluster_reader_role_definition_id is the role defined."
+  }
+}
+
 run "chart_installs_last_with_guard_values_and_the_token_write_only" {
   command = plan
 
@@ -181,6 +213,11 @@ run "guard_off_gives_no_registry_right" {
   }
 
   assert {
+    condition     = length(azurerm_role_definition.cluster_reader) == 0 && length(azurerm_role_assignment.cluster_reader) == 0 && output.cluster_reader_role_definition_id == null
+    error_message = "With Guard off the identity cannot read the cluster through Guard's role."
+  }
+
+  assert {
     condition     = length(azurerm_role_definition.node_removal) == 1 && length(azurerm_role_definition.offer_reader) == 1
     error_message = "Node removal is the same with Guard off."
   }
@@ -213,7 +250,7 @@ run "chart_install_off_makes_the_identity_for_the_aks_app" {
   }
 
   assert {
-    condition     = output.client_id == "11111111-1111-1111-1111-111111111111" && length(azurerm_role_assignment.guard_push) == 1
+    condition     = output.client_id == "11111111-1111-1111-1111-111111111111" && length(azurerm_role_assignment.guard_push) == 1 && length(azurerm_role_assignment.cluster_reader) == 1
     error_message = "With chart_install off the module still makes the identity and its rights, and outputs the client id."
   }
 }
@@ -222,23 +259,25 @@ run "roles_of_another_cluster_are_assigned_not_defined" {
   command = plan
 
   variables {
-    role_definition_id              = "55555555-5555-5555-5555-555555555555"
-    offer_reader_role_definition_id = "66666666-6666-6666-6666-666666666666"
+    role_definition_id                = "55555555-5555-5555-5555-555555555555"
+    offer_reader_role_definition_id   = "66666666-6666-6666-6666-666666666666"
+    cluster_reader_role_definition_id = "88888888-8888-8888-8888-888888888888"
   }
 
   assert {
-    condition     = length(azurerm_role_definition.node_removal) == 0 && length(azurerm_role_definition.offer_reader) == 0
+    condition     = length(azurerm_role_definition.node_removal) == 0 && length(azurerm_role_definition.offer_reader) == 0 && length(azurerm_role_definition.cluster_reader) == 0
     error_message = "Given role ids, the module defines no role."
   }
 
   assert {
     condition = (azurerm_role_assignment.node_removal.role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/55555555-5555-5555-5555-555555555555" &&
-    azurerm_role_assignment.offer_reader.role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/66666666-6666-6666-6666-666666666666")
+      azurerm_role_assignment.offer_reader.role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/66666666-6666-6666-6666-666666666666" &&
+    azurerm_role_assignment.cluster_reader[0].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Authorization/roleDefinitions/88888888-8888-8888-8888-888888888888")
     error_message = "Given role ids, the module assigns those roles."
   }
 
   assert {
-    condition     = output.role_definition_id == "55555555-5555-5555-5555-555555555555" && output.offer_reader_role_definition_id == "66666666-6666-6666-6666-666666666666"
+    condition     = output.role_definition_id == "55555555-5555-5555-5555-555555555555" && output.offer_reader_role_definition_id == "66666666-6666-6666-6666-666666666666" && output.cluster_reader_role_definition_id == "88888888-8888-8888-8888-888888888888"
     error_message = "The outputs name the roles assigned."
   }
 }
@@ -252,8 +291,9 @@ run "roles_are_assignable_where_asked" {
 
   assert {
     condition = (azurerm_role_definition.node_removal[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000001", "/subscriptions/00000000-0000-0000-0000-000000000002"]) &&
-    azurerm_role_definition.offer_reader[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000001", "/subscriptions/00000000-0000-0000-0000-000000000002"]))
-    error_message = "Both roles are assignable in every scope listed."
+      azurerm_role_definition.offer_reader[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000001", "/subscriptions/00000000-0000-0000-0000-000000000002"]) &&
+    azurerm_role_definition.cluster_reader[0].assignable_scopes == tolist(["/subscriptions/00000000-0000-0000-0000-000000000001", "/subscriptions/00000000-0000-0000-0000-000000000002"]))
+    error_message = "Every role is assignable in every scope listed."
   }
 }
 

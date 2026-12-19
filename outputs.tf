@@ -12,3 +12,8 @@ output "offer_reader_role_definition_id" {
   description = "GUID of the \"Zoorik Machine Offer Reader v2\" role, to pass as offer_reader_role_definition_id for the tenant's other clusters."
   value       = local.offer_reader_role_definition_id
 }
+
+output "cluster_reader_role_definition_id" {
+  description = "GUID of the \"Zoorik Cluster Reader v1\" role, to pass as cluster_reader_role_definition_id for the tenant's other clusters. Null with Guard off and no role given."
+  value       = local.cluster_reader_role_definition_id
+}

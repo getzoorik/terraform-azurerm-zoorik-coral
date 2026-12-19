@@ -32,3 +32,11 @@ override_resource {
     role_definition_id = "44444444-4444-4444-4444-444444444444"
   }
 }
+
+override_resource {
+  target          = azurerm_role_definition.cluster_reader
+  override_during = plan
+  values = {
+    role_definition_id = "77777777-7777-7777-7777-777777777777"
+  }
+}

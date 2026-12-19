@@ -23,6 +23,7 @@ resource "helm_release" "agent" {
     azurerm_federated_identity_credential.agent,
     azurerm_role_assignment.node_removal,
     azurerm_role_assignment.offer_reader,
+    azurerm_role_assignment.cluster_reader,
     azurerm_role_assignment.guard_pull,
     azurerm_role_assignment.guard_push,
   ]

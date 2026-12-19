@@ -112,6 +112,12 @@ variable "offer_reader_role_definition_id" {
   default     = null
 }
 
+variable "cluster_reader_role_definition_id" {
+  description = "GUID of a \"Zoorik Cluster Reader v1\" role already defined in this tenant, for example the cluster_reader_role_definition_id output of this module for another cluster."
+  type        = string
+  default     = null
+}
+
 variable "role_assignable_scopes" {
   description = "Scopes the created roles may be assigned in, such as /subscriptions/<id> for every subscription in this tenant whose clusters will use them. Empty means this cluster's subscription only."
   type        = list(string)

@@ -21,7 +21,7 @@ module "zoorik_coral" {
 }
 ```
 
-That call plans the identity, the node-removal roles, AcrPull on baseacr, AcrPush on shopacr, and the chart. Pick shopacr in Coral's console after the apply, and Patch turns on once the agent may push there. `examples/basic` also configures the two providers.
+That call plans the identity, the node-removal roles, read on its own cluster, AcrPull on baseacr, AcrPush on shopacr, and the chart. Pick shopacr in Coral's console after the apply, and Patch turns on once the agent may push there. `examples/basic` also configures the two providers.
 
 ## What it makes
 
@@ -29,7 +29,11 @@ That call plans the identity, the node-removal roles, AcrPull on baseacr, AcrPus
 2. The federated credential `zoorik-agent` on that identity. It trusts only the subject `system:serviceaccount:zoorik-agent:zoorik-agent`, through the cluster's OIDC issuer, for the audience `api://AzureADTokenExchange`.
 3. The custom role `Zoorik Node Manager v1`, defined at the subscription and assigned on this cluster only. It reads the cluster, its agent pools and their machines, deletes named machines, and reads its own permissions.
 4. The custom role `Zoorik Machine Offer Reader v2`, defined and assigned at the subscription. It reads the machine sizes on offer, the compute quotas and their use and spot placement scores, and asks Azure Policy whether a size is allowed. It changes nothing.
-5. With Guard on, `AcrPull` on each of `app_registries` but the Guard registry, and `AcrPush` on the Guard registry. Each is scoped to the registry and described `Zoorik Guard for <cluster id>`. The push right spans the registry; Guard writes only under `guard/`, and never deletes an image.
+5. With Guard on:
+   - the custom role `Zoorik Cluster Reader v1`, defined at the subscription with the single action `Microsoft.ContainerService/managedClusters/read`, and assigned on this cluster only;
+   - `AcrPull` on each of `app_registries` but the Guard registry, and `AcrPush` on the Guard registry, each scoped to the registry. The push right spans the registry; Guard writes only under `guard/`, and never deletes an image.
+
+   Each of Guard's assignments is described `Zoorik Guard for <cluster id>`.
 6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled` and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
 
 Every assignment is to the identity as a service principal.
@@ -39,7 +43,7 @@ Every assignment is to the identity as a service principal.
 - Terraform 1.11 or later.
 - The cluster's OIDC issuer and workload identity on (`oidc_issuer_enabled` and `workload_identity_enabled`).
 - The azurerm provider pointed at the cluster's subscription, and the helm provider pointed at the cluster, as in `examples/basic`. The module configures neither.
-- Custom role names are unique in a tenant, so only one module call creates the two roles. Every other cluster passes that call's `role_definition_id` and `offer_reader_role_definition_id` outputs. If those clusters are in other subscriptions, list the subscriptions in the creating call's `role_assignable_scopes`.
+- Custom role names are unique in a tenant, so only one module call creates the roles. Every other cluster passes that call's `role_definition_id`, `offer_reader_role_definition_id` and `cluster_reader_role_definition_id` outputs. If those clusters are in other subscriptions, list the subscriptions in the creating call's `role_assignable_scopes`.
 
 ## What stops the plan
 
@@ -49,6 +53,8 @@ Before any change, the plan stops with the reason when:
 - the Guard registry is not one of `app_registries`;
 - the cluster's OIDC issuer is off;
 - `cluster_id`, `app_registries`, `connect_token` or `control_plane_url` is not in its form, or the chart is to be installed with no token.
+
+The azurerm provider does not report whether workload identity is on, so the plan cannot check it. Without it the agent cannot sign in to Azure.
 
 ## Inputs
 
@@ -65,6 +71,7 @@ Before any change, the plan stops with the reason when:
 | `control_plane_url` | string | `https://app.zoorik.com` | The control plane origin the console names. |
 | `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to assign instead of defining one. |
 | `offer_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Machine Offer Reader v2` role to assign instead of defining one. |
+| `cluster_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Cluster Reader v1` role to assign instead of defining one. |
 | `role_assignable_scopes` | list(string) | `[]` | Where the defined roles may be assigned. Empty means this subscription only. |
 
 ## Outputs
@@ -74,6 +81,11 @@ Before any change, the plan stops with the reason when:
 | `client_id` | The client id of the agent's identity. |
 | `role_definition_id` | The GUID of `Zoorik Node Manager v1`, for the tenant's other clusters. |
 | `offer_reader_role_definition_id` | The GUID of `Zoorik Machine Offer Reader v2`, for the tenant's other clusters. |
+| `cluster_reader_role_definition_id` | The GUID of `Zoorik Cluster Reader v1`, for the tenant's other clusters. Null with Guard off. |
+
+## The chart version
+
+`chart_version` defaults to `20261218.203327.0`. The values the module sets, `installedBy`, `guard.enabled` and `serviceAccount.azureClientId`, need a coral-agent chart that carries Guard, and Helm refuses them on that version. Set `chart_version` to a version whose values list them, as `helm show values oci://ghcr.io/getzoorik/charts/coral-agent --version <version>` shows.
 
 ## The connect token
 
