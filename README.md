@@ -70,7 +70,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 | `threats_enabled` | bool | `false` | Runs Threats with Guard: a sensor on each Linux node that shows an attack while it happens. |
 | `app_registries` | map(string) | `{}` | The registries the apps pull from, each login server to its resource id. |
 | `chart_install` | bool | `true` | Installs the chart. `false` when the AKS app installs it. |
-| `chart_version` | string | `20261224.162850.0` | The coral-agent chart version. |
+| `chart_version` | string | the Zoorik release's chart | The coral-agent chart version. See [The chart version](#the-chart-version). |
 | `control_plane_url` | string | `https://app.zoorik.com` | The control plane origin the console names. |
 | `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to assign instead of defining one. |
 | `offer_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Machine Offer Reader v2` role to assign instead of defining one. |
@@ -88,7 +88,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 ## The chart version
 
-`chart_version` defaults to `20261224.162850.0`, the coral-agent chart that carries Threats. The values the module sets, `installedBy`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, need that version or a later one.
+Each Zoorik release publishes a new patch version of this module whose `chart_version` default is that release's coral-agent chart, the one Zoorik runs in production. Taking a new module version upgrades the chart, so raise `connect_token_revision` with it. The values the module sets, `installedBy`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, need chart `20261224.162850.0` or later.
 
 ## The connect token
 
