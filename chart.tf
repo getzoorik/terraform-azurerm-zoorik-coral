@@ -13,7 +13,7 @@ resource "helm_release" "agent" {
     clusterResourceId = local.cluster_id
     installedBy       = "terraform"
     serviceAccount    = { azureClientId = azurerm_user_assigned_identity.agent.client_id }
-    guard             = { enabled = var.guard_enabled }
+    guard             = { enabled = var.guard_enabled, threats = var.threats_enabled }
   })]
 
   set_wo          = [{ name = "connectToken.value", value = var.connect_token }]

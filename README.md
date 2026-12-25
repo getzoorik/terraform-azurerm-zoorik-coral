@@ -34,7 +34,7 @@ That call plans the identity, the node-removal roles, read on its own cluster, A
    - `AcrPull` on each of `app_registries` but the Guard registry, and `AcrPush` on the Guard registry, each scoped to the registry. The push right spans the registry; Guard writes only under `guard/`, and never deletes an image.
 
    Each of Guard's assignments is described `Zoorik Guard for <cluster id>`.
-6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled` and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
+6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
 
 Every assignment is to the identity as a service principal.
 
@@ -67,9 +67,10 @@ The azurerm provider does not report whether workload identity is on, so the pla
 | `connect_token_revision` | number | `1` | Raise it by one with each new `connect_token`. |
 | `guard_enabled` | bool | `true` | Installs Guard and gives the identity its registry rights. |
 | `guard_registry` | string | `null` | The registry Guard pushes patched images to, `<name>.azurecr.io[/path]`. One of `app_registries`. |
+| `threats_enabled` | bool | `false` | Runs Threats with Guard: a sensor on each Linux node that shows an attack while it happens. |
 | `app_registries` | map(string) | `{}` | The registries the apps pull from, each login server to its resource id. |
 | `chart_install` | bool | `true` | Installs the chart. `false` when the AKS app installs it. |
-| `chart_version` | string | `20261219.181350.0` | The coral-agent chart version. |
+| `chart_version` | string | `20261224.162850.0` | The coral-agent chart version. |
 | `control_plane_url` | string | `https://app.zoorik.com` | The control plane origin the console names. |
 | `role_definition_id` | string | `null` | The GUID of an existing `Zoorik Node Manager v1` role to assign instead of defining one. |
 | `offer_reader_role_definition_id` | string | `null` | The GUID of an existing `Zoorik Machine Offer Reader v2` role to assign instead of defining one. |
@@ -87,7 +88,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 ## The chart version
 
-`chart_version` defaults to `20261219.181350.0`, the coral-agent chart whose Guard runs the patched helper images. The values the module sets, `installedBy`, `guard.enabled` and `serviceAccount.azureClientId`, need that version or a later one.
+`chart_version` defaults to `20261224.162850.0`, the coral-agent chart that carries Threats. The values the module sets, `installedBy`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, need that version or a later one.
 
 ## The connect token
 
