@@ -164,7 +164,7 @@ run "chart_is_pinned_and_gets_guard_values_with_no_token_in_the_plan" {
 
   assert {
     condition = (helm_release.agent[0].chart == "oci://ghcr.io/getzoorik/charts/coral-agent" &&
-      helm_release.agent[0].version == "20261219.181350.0" &&
+      helm_release.agent[0].version == "20261224.162850.0" &&
       helm_release.agent[0].name == "coral-agent" &&
       helm_release.agent[0].namespace == "default" &&
       helm_release.agent[0].wait == true &&
@@ -179,7 +179,7 @@ run "chart_is_pinned_and_gets_guard_values_with_no_token_in_the_plan" {
       clusterResourceId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/shop-rg/providers/Microsoft.ContainerService/managedClusters/shop"
       installedBy       = "terraform"
       serviceAccount    = { azureClientId = "11111111-1111-1111-1111-111111111111" }
-      guard             = { enabled = true }
+      guard             = { enabled = true, threats = false }
     }
     error_message = "The chart gets the control plane, the cluster, installedBy=terraform, the identity's client id and Guard on."
   }
@@ -209,7 +209,7 @@ run "guard_off_gives_no_registry_right" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = false }
+    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = false, threats = false }
     error_message = "With Guard off the chart gets guard.enabled=false."
   }
 
@@ -308,5 +308,18 @@ run "connect_token_revision_is_the_write_only_revision" {
   assert {
     condition     = helm_release.agent[0].set_wo_revision == 2
     error_message = "connect_token_revision is the write-only value's revision."
+  }
+}
+
+run "threats_on_reaches_the_chart_with_guard" {
+  command = plan
+
+  variables {
+    threats_enabled = true
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = true, threats = true }
+    error_message = "With Threats on the chart gets guard.enabled=true and guard.threats=true."
   }
 }

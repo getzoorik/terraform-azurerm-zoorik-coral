@@ -40,6 +40,18 @@ variable "guard_enabled" {
   nullable    = false
 }
 
+variable "threats_enabled" {
+  description = "Runs Threats with Guard: a sensor on each Linux node, in namespace zoorik-threat-sensor, that shows an attack while it happens. Off by default, as in the chart."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.threats_enabled || var.guard_enabled
+    error_message = "threats_enabled is true and Guard is off: Threats runs with Guard, so set guard_enabled = true or leave threats_enabled out."
+  }
+}
+
 variable "guard_registry" {
   description = "The registry Guard pushes patched images to, <name>.azurecr.io[/path], as you pick it in Coral's console. One of app_registries. The agent's identity gets AcrPush on it."
   type        = string
@@ -84,7 +96,7 @@ variable "chart_install" {
 variable "chart_version" {
   description = "Version of the coral-agent chart."
   type        = string
-  default     = "20261219.181350.0"
+  default     = "20261224.162850.0"
   nullable    = false
 }
 
