@@ -34,7 +34,7 @@ That call plans the identity, the node-removal roles, read on its own cluster, A
    - `AcrPull` on each of `app_registries` but the Guard registry, and `AcrPush` on the Guard registry, each scoped to the registry. The push right spans the registry; Guard writes only under `guard/`, and never deletes an image.
 
    Each of Guard's assignments is described `Zoorik Guard for <cluster id>`.
-6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
+6. Last, unless `chart_install = false`: the coral-agent chart from `oci://ghcr.io/getzoorik/charts/coral-agent`, release `coral-agent` in namespace `default`, at `chart_version`. It sets `controlPlaneUrl`, `clusterName`, `clusterResourceId`, `installedBy=terraform`, `guard.enabled`, `guard.patch`, `guard.threats`, `nodeOptimization=false` while `node_optimization` is false, and `serviceAccount.azureClientId`, and passes the token write-only. The apply waits up to 10 minutes for the agent, at least 2, and fails with Helm's error if the agent is not ready.
 
 Every assignment is to the identity as a service principal.
 
@@ -50,6 +50,7 @@ Every assignment is to the identity as a service principal.
 Before any change, the plan stops with the reason when:
 
 - the Guard registry is set with Guard off;
+- the Guard registry is set with Patch off;
 - the Guard registry is not an Azure container registry;
 - the Guard registry is not one of `app_registries`;
 - the cluster's OIDC issuer is off;
@@ -65,8 +66,10 @@ The azurerm provider does not report whether workload identity is on, so the pla
 | `cluster_id` | string | | The AKS cluster's resource id. |
 | `connect_token` | string | `null` | The connect token from the Connect dialog. Sensitive and ephemeral. Needed when `chart_install` is true. |
 | `connect_token_revision` | number | `1` | Raise it by one with each new `connect_token`. |
+| `node_optimization` | bool | `true` | Installs live migration, which Node optimization uses to move a pod without a restart: the privileged DaemonSet `zoorik-lm-daemon` on each Linux node. `false` when Node optimization is off in the Connect dialog. |
 | `guard_enabled` | bool | `true` | Installs Guard and gives the identity its registry rights. |
 | `guard_registry` | string | `null` | The registry Guard pushes patched images to, `<name>.azurecr.io[/path]`. One of `app_registries`. |
+| `patch_enabled` | bool | `true` | With Guard, installs Patch, whose BuildKit runs privileged in `zoorik-guard`. `false` scans only, and needs `guard_registry` left out. |
 | `threats_enabled` | bool | `false` | Runs Threats with Guard: a sensor on each Linux node that shows an attack while it happens. |
 | `app_registries` | map(string) | `{}` | The registries the apps pull from, each login server to its resource id. |
 | `chart_install` | bool | `true` | Installs the chart. `false` when the AKS app installs it. |
@@ -88,7 +91,7 @@ The azurerm provider does not report whether workload identity is on, so the pla
 
 ## The chart version
 
-Each Zoorik release publishes a new patch version of this module whose `chart_version` default is that release's coral-agent chart, the one Zoorik runs in production. Taking a new module version upgrades the chart, so raise `connect_token_revision` with it. The values the module sets, `installedBy`, `guard.enabled`, `guard.threats` and `serviceAccount.azureClientId`, need chart `20261224.162850.0` or later.
+Each Zoorik release publishes a new patch version of this module whose `chart_version` default is that release's coral-agent chart, the one Zoorik runs in production. Taking a new module version upgrades the chart, so raise `connect_token_revision` with it. The values the module sets, `installedBy`, `guard.enabled`, `guard.patch`, `guard.threats` and `serviceAccount.azureClientId`, need chart `20261224.162850.0` or later. `node_optimization = false` sets `nodeOptimization`, which needs a chart newer than `20261228.155415.0`: an older chart refuses the value.
 
 ## The connect token
 

@@ -43,6 +43,16 @@ run "a_guard_registry_with_guard_off_stops_the_plan" {
   expect_failures = [var.guard_registry]
 }
 
+run "a_guard_registry_with_patch_off_stops_the_plan" {
+  command = plan
+
+  variables {
+    patch_enabled = false
+  }
+
+  expect_failures = [var.guard_registry]
+}
+
 run "an_app_registry_without_its_resource_id_stops_the_plan" {
   command = plan
 

@@ -38,8 +38,10 @@ provider "helm" {
 module "zoorik_coral" {
   source = "../.."
 
-  cluster_id     = data.azurerm_kubernetes_cluster.this.id
-  connect_token  = var.connect_token
-  guard_registry = var.guard_registry
-  app_registries = var.app_registries
+  cluster_id        = data.azurerm_kubernetes_cluster.this.id
+  connect_token     = var.connect_token
+  node_optimization = var.node_optimization
+  patch_enabled     = var.patch_enabled
+  guard_registry    = var.guard_registry
+  app_registries    = var.app_registries
 }

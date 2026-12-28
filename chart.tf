@@ -7,14 +7,14 @@ resource "helm_release" "agent" {
   wait      = true
   timeout   = 600
 
-  values = [yamlencode({
+  values = [yamlencode(merge({
     controlPlaneUrl   = var.control_plane_url
     clusterName       = local.cluster_name
     clusterResourceId = local.cluster_id
     installedBy       = "terraform"
     serviceAccount    = { azureClientId = azurerm_user_assigned_identity.agent.client_id }
-    guard             = { enabled = var.guard_enabled, threats = var.threats_enabled }
-  })]
+    guard             = { enabled = var.guard_enabled, patch = var.patch_enabled, threats = var.threats_enabled }
+  }, var.node_optimization ? {} : { nodeOptimization = false }))]
 
   set_wo          = [{ name = "connectToken.value", value = var.connect_token }]
   set_wo_revision = var.connect_token_revision

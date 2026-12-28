@@ -20,6 +20,18 @@ variable "connect_token" {
   ephemeral   = true
 }
 
+variable "node_optimization" {
+  description = "Installs live migration for Node optimization. False when Node optimization is off in the Connect dialog."
+  type        = bool
+  default     = true
+}
+
+variable "patch_enabled" {
+  description = "With Guard, installs Patch. False scans only, with guard_registry left out."
+  type        = bool
+  default     = true
+}
+
 variable "guard_registry" {
   description = "The registry Guard pushes patched images to, <name>.azurecr.io[/path]."
   type        = string
