@@ -179,9 +179,9 @@ run "chart_is_pinned_and_gets_guard_values_with_no_token_in_the_plan" {
       clusterResourceId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/shop-rg/providers/Microsoft.ContainerService/managedClusters/shop"
       installedBy       = "terraform"
       serviceAccount    = { azureClientId = "11111111-1111-1111-1111-111111111111" }
-      guard             = { enabled = true, threats = false }
+      guard             = { enabled = true, patch = true, threats = false }
     }
-    error_message = "The chart gets the control plane, the cluster, installedBy=terraform, the identity's client id and Guard on."
+    error_message = "The chart gets the control plane, the cluster, installedBy=terraform, the identity's client id, Guard and Patch on, and no nodeOptimization, which the chart takes as on."
   }
 
   assert {
@@ -209,7 +209,7 @@ run "guard_off_gives_no_registry_right" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = false, threats = false }
+    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = false, patch = true, threats = false }
     error_message = "With Guard off the chart gets guard.enabled=false."
   }
 
@@ -221,6 +221,38 @@ run "guard_off_gives_no_registry_right" {
   assert {
     condition     = length(azurerm_role_definition.node_removal) == 1 && length(azurerm_role_definition.offer_reader) == 1
     error_message = "Node removal is the same with Guard off."
+  }
+}
+
+run "patch_off_leaves_patch_out_of_the_chart" {
+  command = plan
+
+  variables {
+    patch_enabled  = false
+    guard_registry = null
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = true, patch = false, threats = false }
+    error_message = "With Patch off the chart gets guard.patch=false."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.guard_push) == 0
+    error_message = "With Patch off the identity holds no push right."
+  }
+}
+
+run "node_optimization_off_leaves_live_migration_out_of_the_chart" {
+  command = plan
+
+  variables {
+    node_optimization = false
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.agent[0].values[0]).nodeOptimization == false
+    error_message = "With Node optimization off the chart gets nodeOptimization=false, so it leaves live migration out."
   }
 }
 
@@ -319,7 +351,7 @@ run "threats_on_reaches_the_chart_with_guard" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = true, threats = true }
+    condition     = yamldecode(helm_release.agent[0].values[0]).guard == { enabled = true, patch = true, threats = true }
     error_message = "With Threats on the chart gets guard.enabled=true and guard.threats=true."
   }
 }
